@@ -4,21 +4,38 @@ import pandas as pd
 import requests
 
 # ------------------ FETCH POSTER ------------------
+@st.cache_data
 def fetch_poster(movie_id):
-    api_key= st.secrets['9681f9933c91364f9d89b12e4e4eb80b']
+    api_key = st.secrets["TMDB_API_KEY"]
+
     url = f"https://api.themoviedb.org/3/movie/{movie_id}?api_key={api_key}&language=en-US"
-    response = requests.get(url)
+    response = requests.get(url, timeout=10)
     data = response.json()
 
-    if data.get('poster_path'):
-        return "https://image.tmdb.org/t/p/w500/" + data['poster_path']
+    if data.get("poster_path"):
+        return "https://image.tmdb.org/t/p/w500/" + data["poster_path"]
     else:
         return None
 
 
+# ------------------ LOAD DATA ------------------
+@st.cache_data
+def load_movies():
+    movies_dict = pickle.load(open("movie_dict.pkl", "rb"))
+    return pd.DataFrame(movies_dict)
+
+@st.cache_data
+def load_similarity():
+    return pickle.load(open("similarity.pkl", "rb"))
+
+
+movies = load_movies()
+similarity = load_similarity()
+
+
 # ------------------ RECOMMEND FUNCTION ------------------
 def recommend(movie):
-    movie_index = movies[movies['title'] == movie].index[0]
+    movie_index = movies[movies["title"] == movie].index[0]
     distances = similarity[movie_index]
 
     movies_list = sorted(
@@ -38,27 +55,25 @@ def recommend(movie):
     return recommended_movies, recommended_movies_posters
 
 
-# ------------------ LOAD DATA ------------------
-movies_dict = pickle.load(open('movie_dict.pkl', 'rb'))
-movies = pd.DataFrame(movies_dict)
-
-similarity = pickle.load(open('similarity.pkl', 'rb'))
-
 # ------------------ STREAMLIT UI ------------------
-st.title('🎬 Movie Recommender App')
+st.set_page_config(page_title="Movie Recommender", layout="wide")
+
+st.title("🎬 Movie Recommender App")
 
 selected_movie_name = st.selectbox(
-    'Select a movie:',
-    movies['title'].values
+    "Select a movie:",
+    movies["title"].values
 )
 
-if st.button('Recommend'):
-    names, posters = recommend(selected_movie_name)
+if st.button("Recommend"):
+    with st.spinner("Fetching recommendations..."):
+        names, posters = recommend(selected_movie_name)
 
     cols = st.columns(5)
-
     for i in range(5):
         with cols[i]:
             st.text(names[i])
             if posters[i]:
                 st.image(posters[i])
+            else:
+                st.write("Poster not available")
